@@ -1,10 +1,12 @@
+import {normalize, branches, partition} from './language.js'
 const tokens = /cgpa|(?:active |pending |current |standing )?backlogs?|attendance|graduation year|passing year|10th|12th/gi
 const numbers = /\d+(?:\.\d+)?/g
-const noise = /rumou?r|whatsapp|group chat|unofficial|ignore (?:all|previous)|hearsay|friend says|student claims/i
-const rule = /policy|require|criteria|eligibility|minimum|must|cutoff|only students/i
+const noise = /rumou?r|whatsapp|group chat|unofficial|ignore (?:all|previous)|hearsay|friend says|student claims|\b(?:says|claims|self[- ]reported|telegram|allegedly)\b/i
+const rule = /policy|require|criteria|eligibility|minimum|must|cutoff|only students|final rules?|must satisfy|cut-off|eligible branches/i
 const words = s => s.toLowerCase().match(/[a-z0-9_-]+/g) || []
 function parse(text, policy) {
-  const result = []
+  const codes=branches(text)
+  const result = codes.length?[{key:'branch',op:'in',value:codes.join('|')}]:[]
   for (const part of text.toLowerCase().replace(/or (higher|above|more)/g,'minimum').replace(/or (lower|less|below)/g,'maximum')
     .replace(/\b(no|zero|none)\b/g,'0').replace(/\bone\b/g,'1')
     .split(/[,;\n]|\.(?!\d)|\b(?:and|or|with|but)\b/)) {
@@ -28,7 +30,7 @@ function parse(text, policy) {
   }
   return result
 }
-const matches = (x,{op,value:v}) => ({'>':x>v,'<':x<v,'=':x===v,'>=':x>=v,'<=':x<=v})[op]
+const matches = (x,{op,value:v}) => op==='in'?v.split('|').includes(x): ({'>':x>v,'<':x<v,'=':x===v,'>=':x>=v,'<=':x<=v})[op]
 const union = (...sets) => [...new Set(sets.flat())].sort()
 const compare = (a,b) => a.length-b.length || JSON.stringify(a).localeCompare(JSON.stringify(b))
 function minimal(paths) {
@@ -56,17 +58,23 @@ function scope(question, docs) {
   const student=question.match(/\b(?:is|does|can|student)\s+([\w-]+)/i)?.[1] ?? question.match(/^([\w-]+)\s+/)?.[1]
   const drive=question.match(/\b(?:for|join|at)\s+(?:the\s+)?([\w-]+)/i)?.[1]
   return docs.flatMap(({id,text})=>{
-    if(noise.test(text)||/\bdraft\b/i.test(text)) return []
+    if(noise.test(text)||(/\bdraft\b/i.test(text) && !/\bfinal\b/i.test(text))) return []
     const correction=/correct(?:ion|ed|s)|supersede|replaces/i.test(text)
     const policy=rule.test(text) && !(/transcript|record|registrar/i.test(text) && !/policy/i.test(text))
     const w=words(text)
     const target=policy?drive:student
-    if(target && !w.includes(target.toLowerCase()) && !correction) {
-      const named=text.match(policy ? /\b([A-Z][\w-]*)\s+(?:final |placement )?(?:policy|requires|drive)/ :
+    if(target && !w.includes(target.toLowerCase()) ) {
+      const named=(policy?text.match(/\b(?:policy|drive|criteria) for ([A-Z][\w-]*)/):text.match(/\b([A-Z][\w-]*)\s+(?:CGPA|attendance|branch|graduation year)\b/)) || text.match(policy ? /\b([A-Z][\w-]*)\s+(?:final |placement )?(?:policy|requires|drive)/ :
         /\b([A-Z][\w-]*)('s|’s| has| scored|: CGPA)/)
-      if(named && !/^(official|final|the|student|record|placement|transcript|academic|eligibility|university|registrar)$/i.test(named[1]) && !q.includes(named[1].toLowerCase())) return []
+      if(named && !docs.some(doc=>doc.id===named[1]) && !/^(official|final|the|student|record|placement|transcript|academic|eligibility|university|registrar)$/i.test(named[1]) && !q.includes(named[1].toLowerCase())) return []
     }
-    return [{id,text,policy,correction,fields:parse(text,policy)}]
+    const clean=normalize(text).replace(/\b(?:from\s+)\d+(?:\.\d+)?\s+to\s+/gi,'to ')
+      .replace(/\b(?:not|instead of|rather than)\s+\d+(?:\.\d+)?/gi,'')
+    const codes=branches(clean)
+    // Collapse enumerations before looking for boolean connectors.
+    const expr=(codes.length ? clean.replace(/\b(?:CSE|IT|ECE|EEE|ME|CE|EE|CS|AIML|ISE|CHE)\b(?:\s*(?:,|and|or|\/)\s*(?:and\s+)?\b(?:CSE|IT|ECE|EEE|ME|CE|EE|CS|AIML|ISE|CHE)\b)*/g,'CSE'):clean)
+      .replace(/^.*?(?:requires?|must satisfy|criteria:)\s*(?=\()/i,'')
+    return [{id,text,expr,policy,correction,fields:parse(clean,policy)}]
   }).sort((a,b)=>a.id.localeCompare(b.id))
 }
 export function solve({question,documents}) {
@@ -78,7 +86,7 @@ export function solve({question,documents}) {
       if(old===d || !refs.includes(old.id.toLowerCase())) continue
       if(old.policy && !d.policy) {
         d.policy=true
-        d.fields=parse(d.text,true)
+        d.fields=parse(normalize(d.text),true)
       }
       if(!d.fields.length && old.fields.length===1) {
         const value=d.text.match(/\b(?:to|is|now|reads?)\s+(\d+(?:\.\d+)?)/i)?.[1]
@@ -95,25 +103,67 @@ export function solve({question,documents}) {
     .map(f=>({...f,policy:d.policy,ids:d.dep?union([d.dep,d.id]):[d.id]})))
   const rules=active.filter(f=>f.policy)
   const facts=active.filter(f=>!f.policy)
-  const unknown=[], failed=[], passed=[]
-  for(const p of docs.filter(d=>d.policy)) {
-    if(!p.fields.length || /branch|degree|department|except|internship|experience|speciali[sz]ation/i.test(p.text)
-      || [...p.text.matchAll(tokens)].length>p.fields.length) unknown.push([p.id])
+  // Equivalent single-source records cannot improve a proof by appearing twice.
+  const alternatives=group(facts.filter(f=>f.ids.length===1),f=>f.ids[0])
+  const duplicates=new Set()
+  for(const same of group(alternatives,fields=>JSON.stringify(fields.map(f=>[f.key,f.value]).sort()))){
+    for(const fields of same.slice(1)) duplicates.add(fields[0].ids[0])
   }
+  const distinct=facts.filter(f=>f.ids.length!==1 || !duplicates.has(f.ids[0]))
+  const byKey=new Map()
+  const state=(value,paths)=>({value,paths})
+  const uncertain=ids=>state(null,[ids])
   for(const rs of group(rules,r=>r.key)) {
+    const key=rs[0].key
     const variants=group(rs,r=>r.op+r.value)
-    if(variants.length>1) { unknown.push(union(variants[0][0].ids,variants[1][0].ids)); continue }
-    const values=group(facts.filter(f=>f.key===rs[0].key),f=>f.value)
-    if(!values.length) { unknown.push(rs[0].ids); continue }
-    if(values.length>1) { unknown.push(union(rs[0].ids,values[0][0].ids,values[1][0].ids)); continue }
-    const paths=combine([rs.map(r=>r.ids),values[0].map(f=>f.ids)])
-    if(matches(values[0][0].value,rs[0])) passed.push(paths)
-    else failed.push(paths)
+    const values=group(distinct.filter(f=>f.key===key),f=>f.value)
+    let result
+    if(variants.length>1)result=uncertain(union(variants[0][0].ids,variants[1][0].ids))
+    else if(!values.length)result=uncertain(rs[0].ids)
+    else if(values.length>1)result=uncertain(union(rs[0].ids,values[0][0].ids,values[1][0].ids))
+    else result=state(matches(values[0][0].value,rs[0]),combine([rs.map(r=>r.ids),values[0].map(f=>f.ids)]))
+    byKey.set(key,result)
   }
-  const or=docs.some(d=>d.policy && /\bor\b/i.test(d.text.replace(/or (?:above|more|higher|less|equal)/gi,'')))
-  const answer=(decision,paths)=>({decision,evidence:paths.sort(compare)[0].slice(0,5)})
-  if(or && passed.length) return answer('eligible',passed.flat())
-  if(!or && failed.length) return answer('ineligible',failed.flat())
-  if(unknown.length || !rules.length) return answer('insufficient_info',unknown.length?unknown:[[docs[0]?.id??documents[0].id]])
-  return or ? answer('ineligible',combine(failed)) : answer('eligible',combine(passed))
+  function fold(children,any=false){
+    const decisive=children.filter(c=>c.value===any)
+    if(decisive.length)return state(any,minimal(decisive.flatMap(c=>c.paths)))
+    const missing=children.filter(c=>c.value===null)
+    if(missing.length)return state(null,minimal(missing.flatMap(c=>c.paths)))
+    return state(!any,combine(children.map(c=>c.paths)))
+  }
+  const policies=[]
+  for(const d of docs.filter(x=>x.policy)){
+    const keys=new Set(d.fields.filter(f=>!replaced.get(d.id)?.has(f.key)).map(f=>f.key))
+    if(!keys.size && d.fields.length)continue
+    if(/\b(?:unless|except\w*|waiver|exempt\w*)\b/i.test(d.text)){
+      policies.push(uncertain([d.id]))
+      continue
+    }
+    const statuses=[...keys].map(k=>byKey.get(k))
+    const seen=new Set()
+    function walk(expr,level=0){
+      if(level>20)return uncertain([d.id])
+      const {parts,any}=partition(expr)
+      if(parts.length>1){
+        const children=parts.map(part=>walk(part,level+1)).filter(Boolean)
+        if(any && children.length<parts.length)children.push(uncertain([d.id]))
+        return children.length?fold(children,any):null
+      }
+      const local=parse(expr,true).map(f=>f.key).filter(k=>keys.has(k))
+      local.forEach(k=>seen.add(k))
+      return local.length?fold(local.map(k=>byKey.get(k))):null
+    }
+    if(/\bor\b/i.test(d.expr)){
+      const result=walk(d.expr)
+      policies.push(result && seen.size===keys.size?result:uncertain([d.id]))
+    }else{
+      if(!statuses.length || (!keys.has('branch') && /branch|department|discipline/i.test(d.text)) ||
+        /degree|internship|experience|speciali[sz]ation/i.test(d.text) ||
+        [...d.expr.matchAll(tokens)].length>d.fields.filter(f=>f.key!=='branch').length)statuses.push(uncertain([d.id]))
+      policies.push(fold(statuses))
+    }
+  }
+  const result=policies.length?fold(policies):uncertain([docs[0]?.id??documents[0].id])
+  return {decision:result.value===null?'insufficient_info':result.value?'eligible':'ineligible',
+    evidence:result.paths.sort(compare)[0].slice(0,5)}
 }
