@@ -1,4 +1,4 @@
-import {solve} from '../src/engine.js'
+import {review} from '../src/review.js'
 export default async function handler(req,res) {
   function send(status,data) {
     res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'})
@@ -26,7 +26,8 @@ export default async function handler(req,res) {
   const ids=new Set(documents.map(d=>d.id))
   if(ids.size!==documents.length) return send(400,{error:'Duplicate document IDs'})
   try {
-    const result=solve({question,documents:documents.map(d=>({id:d.id,text:d.text??d.content}))})
+    const {result,engine}=await review({question,documents:documents.map(d=>({id:d.id,text:d.text??d.content}))},req.headers?.['x-review-mode'])
+    res.setHeader('X-Review-Engine',engine)
     const e=result.evidence
     if(!e.length||e.length>5||new Set(e).size!==e.length||!e.every(id=>ids.has(id))) throw Error()
     send(200,result)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import demo from '../fixtures/demo.json' with {type:'json'}
 const base=process.argv[2]||'http://127.0.0.1:3000'
 const url=base+'/api/context-war'
-const post=body=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body})
+const post=body=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Mode':'local'},body})
 assert.match(await (await fetch(base)).text(),/ProofFive/)
 assert.equal((await fetch(url)).status,405)
 assert.equal((await post('{')).status,400)

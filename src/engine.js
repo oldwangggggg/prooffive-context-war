@@ -60,7 +60,7 @@ function scope(question, docs) {
   return docs.flatMap(({id,text})=>{
     if(noise.test(text)||(/\bdraft\b/i.test(text) && !/\bfinal\b/i.test(text))) return []
     const correction=/correct(?:ion|ed|s)|supersede|replaces/i.test(text)
-    const policy=rule.test(text) && !(/transcript|record|registrar/i.test(text) && !/policy/i.test(text))
+    const policy=rule.test(text) && !(/transcript|record|registrar/i.test(text) && !/policy|requires?|must/i.test(text))
     const w=words(text)
     const target=policy?drive:student
     if(target && !w.includes(target.toLowerCase()) ) {
@@ -80,10 +80,16 @@ function scope(question, docs) {
 export function solve({question,documents}) {
   const docs=scope(question,documents)
   const replaced=new Map()
-  for(const d of docs.filter(d=>d.correction)) {
+  const resolved=new Set(), visiting=new Set()
+  function resolve(d) {
+    if(!d.correction||resolved.has(d.id))return
+    if(visiting.has(d.id)){d.cycle=true;return}
+    visiting.add(d.id)
     const refs=words(d.text)
     for(const old of docs) {
       if(old===d || !refs.includes(old.id.toLowerCase())) continue
+      resolve(old)
+      if(old.cycle||d.cycle){d.cycle=true;continue}
       if(old.policy && !d.policy) {
         d.policy=true
         d.fields=parse(normalize(d.text),true)
@@ -92,15 +98,18 @@ export function solve({question,documents}) {
         const value=d.text.match(/\b(?:to|is|now|reads?)\s+(\d+(?:\.\d+)?)/i)?.[1]
         if(value) {
           d.fields=[{...old.fields[0],value:Number(value)}]
-          d.dep=old.id
+          d.dep=union(old.dep??[],[old.id])
         }
       }
       if(!replaced.has(old.id)) replaced.set(old.id,new Set())
       for(const f of d.fields) replaced.get(old.id).add(f.key)
     }
+    visiting.delete(d.id)
+    resolved.add(d.id)
   }
-  const active=docs.flatMap(d=>d.fields.filter(f=>!replaced.get(d.id)?.has(f.key))
-    .map(f=>({...f,policy:d.policy,ids:d.dep?union([d.dep,d.id]):[d.id]})))
+  docs.forEach(resolve)
+  const active=docs.filter(d=>!d.cycle).flatMap(d=>d.fields.filter(f=>!replaced.get(d.id)?.has(f.key))
+    .map(f=>({...f,policy:d.policy,ids:d.dep?union(d.dep,[d.id]):[d.id]})))
   const rules=active.filter(f=>f.policy)
   const facts=active.filter(f=>!f.policy)
   // Equivalent single-source records cannot improve a proof by appearing twice.
@@ -133,9 +142,24 @@ export function solve({question,documents}) {
   }
   const policies=[]
   for(const d of docs.filter(x=>x.policy)){
+    if(d.cycle){policies.push(uncertain([d.id]));continue}
     const keys=new Set(d.fields.filter(f=>!replaced.get(d.id)?.has(f.key)).map(f=>f.key))
     if(!keys.size && d.fields.length)continue
     if(/\b(?:unless|except\w*|waiver|exempt\w*)\b/i.test(d.text)){
+      // A narrowly scoped CGPA waiver cannot waive an independent backlog rule.
+      if(keys.has('cgpa') && /cgpa[^.;]*unless[^.;]*waiver/i.test(d.text) && !/\bor\b/i.test(d.expr)){
+        const grade=byKey.get('cgpa')
+        const grant=docs.find(r=>!r.policy && /registrar grants?\b[^.]*cgpa waiver/i.test(r.text) &&
+          !/request|denied|revoke|not |pending/i.test(r.text) &&
+          words(r.text).some(w=>w.length>2 && words(question).includes(w) && !['for','the','does','can','eligible'].includes(w)) &&
+          words(r.text).includes((question.match(/\b(?:is|does|can)\s+([\w-]+)/i)?.[1]??'').toLowerCase()) &&
+          words(r.text).includes((question.match(/\bfor\s+([\w-]+)/i)?.[1]??'').toLowerCase()))
+        const requirement=grade.value===true?grade:grant?state(true,[union([d.id,grant.id])]):uncertain([d.id])
+        const rest=[...keys].filter(k=>k!=='cgpa').map(k=>byKey.get(k))
+        if(/degree|branch|internship|experience/i.test(d.text))rest.push(uncertain([d.id]))
+        policies.push(fold([requirement,...rest]))
+        continue
+      }
       policies.push(uncertain([d.id]))
       continue
     }
