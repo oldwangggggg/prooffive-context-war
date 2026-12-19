@@ -38,6 +38,24 @@ export async function review(packet, mode='auto', request=fetch, key=process.env
         /ignore (all|previous)|unofficial|whatsapp|group chat/i.test(record.text))return fallback('fallback-evidence')
       ids.add(id)
     }
-    return {engine:'deepseek-flash',result:{decision,evidence:[...ids]}}
+    const model={decision,evidence:[...ids]}
+    const audit={local:local.decision,model:decision,before:ids.size}
+    const choose=(result,reason)=>({engine:'deepseek-flash',result,audit:{...audit,reason}})
+    // Only shorten with a proof derived from the whole packet. Never remove
+    // a correction to make a superseded fact become true again.
+    const proof=docs.filter(d=>local.evidence.includes(d.id))
+    const replay=solve({...packet,documents:proof})
+    const supported=local.decision!=='insufficient_info' && replay.decision===local.decision &&
+      replay.evidence.every(id=>local.evidence.includes(id))
+    const subset=local.evidence.every(id=>ids.has(id))
+    const simple=!docs.some(d=>complex.test(d.text))
+    if(local.decision===decision){
+      if(supported && subset && ids.size>proof.length && simple)return choose(local,'shorter-proof')
+      if(supported && simple && !subset && ids.size<proof.length)return choose(local,'missing-support')
+      return choose(model,'agreement')
+    }
+    if(supported && simple && proof.some(d=>/policy|requires?|must/i.test(d.text)) &&
+      proof.every(d=>/cgpa|backlog|attendance/i.test(d.text)))return choose(local,'rule-conflict')
+    return choose(model,'semantic-review')
   }catch(e){return fallback(e.name==='TimeoutError'?'fallback-timeout':'fallback-error')}
 }

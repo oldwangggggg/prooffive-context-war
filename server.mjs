@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises'
 import handler from './api/context-war.js'
 try { process.loadEnvFile() } catch(e) { if(e.code!=='ENOENT') throw e }
 const routes=new Map([['/','index.html'],['/fixtures/demo.json','fixtures/demo.json']])
+routes.set('/fixtures/report.json','fixtures/report.json')
+routes.set('/fixtures/holdout.json','fixtures/holdout.json')
 createServer(async(req,res)=>{
   if(req.headers['sec-fetch-site']==='cross-site' && req.method==='POST')return res.writeHead(403).end()
   if(!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host||''))return res.writeHead(403).end()

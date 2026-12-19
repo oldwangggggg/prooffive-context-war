@@ -37,7 +37,7 @@ The schema and uncertainty citations are provisional. Source authority, names an
 
 ## Checks and status
 
-165 tests include 12 transfer cases with five seeded shuffles each, 28 base packets with four padded order variants each and a scoring test. The 20 extra synthetic cases initially scored 98 on average (19 correct decisions). After fixing strict comparison wording the same set scored 100. It is now a regression set. The 28-case language challenge improved from 10 correct decisions to 28 after tuning. These synthetic results do not estimate hidden-test accuracy. Local HTTP checks cover malformed requests, the page and 60 simultaneous three-way decisions. No official hidden cases were used.
+169 tests include 12 transfer cases with five seeded shuffles each, 28 base packets with four padded order variants each and a scoring test. The 20 extra synthetic cases initially scored 98 on average (19 correct decisions). After fixing strict comparison wording the same set scored 100. It is now a regression set. The 28-case language challenge improved from 10 correct decisions to 28 after tuning. These synthetic results do not estimate hidden-test accuracy. Local HTTP checks cover malformed requests, the page and 60 simultaneous three-way decisions. No official hidden cases were used.
 
 Local only, no public deployment or remote repository. Prebuilt components are Node built-ins and browser APIs. See [AI usage](PROMPTS.md) and [development plan](PLAN.md).
 
@@ -46,3 +46,9 @@ Local only, no public deployment or remote repository. Prebuilt components are N
 The local server reads DEEPSEEK_API_KEY from the environment or ignored .env file. Never commit or put a key in the browser. The X-Review-Mode request header accepts auto (default), flash or local. Automatic sends uncertain, complex, long-proof or multi-correction cases to DeepSeek. Flash requests model review directly. Local disables external requests. The question and records are sent for model review and API charges apply. Use fictional packets only. Thinking is explicitly disabled. Check the X-Review-Engine response header for the actual path. Invalid citations, malformed replies, missing key, provider errors or a 12-second timeout lead to local fallback. Exact quote checks cannot guarantee semantic correctness.
 
 Optional paid test: node --env-file=.env scripts/live.mjs. First run: four correct decisions, three exact evidence matches, one waiver proof omitted an unnecessary grade relative to the original reference. The strict score was 91.43 on that case. Run offline tests with node --test.
+
+## Cross-check and benchmark
+
+When Flash returns valid citations we compare the local decision and replay its proposed evidence. For simple policies a reproducible local proof can replace redundant or incomplete model evidence. A direct conflict favors supported local numeric rules, otherwise the semantic review is retained. X-Review-Audit summarizes this heuristic. It cannot certify global minimality or eliminate model errors. UI labels are keyword hints.
+
+Run node scripts/benchmark.mjs --save and node scripts/holdout.mjs --save to refresh the two local reports. The 1,200 regression cases and 400 separately written checks vary 22 synthetic templates, each with 30 records. Some variations differ only by order or distractors. They do not measure live model performance. See [release checklist](SUBMISSION.md).

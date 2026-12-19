@@ -26,7 +26,8 @@ export default async function handler(req,res) {
   const ids=new Set(documents.map(d=>d.id))
   if(ids.size!==documents.length) return send(400,{error:'Duplicate document IDs'})
   try {
-    const {result,engine}=await review({question,documents:documents.map(d=>({id:d.id,text:d.text??d.content}))},req.headers?.['x-review-mode'])
+    const {result,engine,audit}=await review({question,documents:documents.map(d=>({id:d.id,text:d.text??d.content}))},req.headers?.['x-review-mode'])
+    if(audit)res.setHeader('X-Review-Audit',JSON.stringify(audit))
     res.setHeader('X-Review-Engine',engine)
     const e=result.evidence
     if(!e.length||e.length>5||new Set(e).size!==e.length||!e.every(id=>ids.has(id))) throw Error()

@@ -6,22 +6,69 @@
 select{border:1px solid #cad1c7;border-radius:9px;padding:10px;background:white;color:inherit;font:inherit}
 #source{color:#caf494;display:block;margin:12px 0;line-height:1.6}
 #hint{font-size:13px;margin:8px 0 16px}
+#records{max-height:390px;overflow:auto;margin:12px 0}
+.record{display:grid;grid-template-columns:42px 1fr;gap:6px;padding:13px 10px;border-top:1px solid #e2e8e2;overflow-wrap:anywhere;font-size:14px}
+.record small{color:#586f65;display:block;margin-bottom:5px}
+.record b{color:#14543e}
+.cited{background:#f1f8e7;border-left:3px solid #649536}
+.dim{color:#737b76;background:#fafafa}
+mark{background:#dbf89a;color:#173f30;border-radius:3px}
+summary{cursor:pointer;font-weight:600;padding:12px 0}
+#trace{border-top:1px solid #ffffff42;color:#d3e5db;font-size:14px;padding:14px 0;white-space:pre-line}
+#trace:empty{display:none}
+details{margin-bottom:14px}
+#bench{background:#e8ece2;margin:18px 0;border-radius:16px;padding:6px 22px}
+#bench p{margin:5px 0 14px;font-size:14px}
+#bench table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
+td,th{padding:7px;border-bottom:1px solid #ced6c8}
+button:focus-visible,summary:focus-visible{outline:3px solid #74ae47}
+h1{overflow-wrap:anywhere}article{min-width:0}
 </style>
 <header><strong><i>Ⅴ</i>ProofFive</strong><small>Campus placement office</small></header>
 <h1>Is Asha eligible for Nexa?</h1>
 <p>Review the records, change a fact and see which documents support the decision.</p>
 <nav><button>Original case</button><button>Corrected grade</button><button>Missing record</button><button>Grade waiver</button></nav>
-<main><article><div class="row"><label for="packet">Case packet · JSON</label><button id="reset">Reset</button></div>
-<textarea id="packet" rows="17" spellcheck="false"></textarea>
+<main><article><div class="row"><small id="total">Case records</small><button id="reset">Reset</button></div>
+<div id="records"></div>
+<details id="editor"><summary>Edit question &amp; records · JSON</summary>
+<textarea aria-label="Case packet JSON" id="packet" rows="13" spellcheck="false"></textarea></details>
 <div class="row"><label for="mode">Review mode</label><select id="mode"><option value="auto">Automatic</option><option value="flash">DeepSeek Flash</option><option value="local">Local only</option></select></div>
 <p id="hint">Automatic may send the question and records to DeepSeek. API charges apply. Thinking is off.</p>
 <button id="run">Review case →</button></article>
-<aside aria-live="polite"><small>Decision</small><h2 id="decision">Ready</h2><small id="source"></small><section></section><div class="row"><small id="count"></small><button id="copy">Copy JSON</button></div><pre></pre></aside></main>
+<aside aria-live="polite"><small>Decision</small><h2 id="decision">Ready</h2><small id="source"></small><div id="trace"></div><section></section><div class="row"><small id="count"></small><button id="copy">Copy JSON</button></div><pre></pre></aside></main>
+<details id="bench"><summary>Test results · Local rule engine</summary><p id="summary">Loading saved test results…</p><table><thead><tr><th>Scenario</th><th>Correct</th><th>Full score</th></tr></thead><tbody></tbody></table></details>
 <footer>ProofFive / Up to five citations per decision · Use fictional data only.</footer>
 <script type="module">
 const $=s=>document.querySelector(s), box=$('textarea'), buttons=[...document.querySelectorAll('nav button')]
 let seq=0
+function records(data,out){
+  $('#total').textContent=data.documents.length+' records · highlighted citations'
+  $('#records').replaceChildren()
+  for(const d of data.documents){
+    const text=d.text??d.content, cited=out.evidence.includes(d.id)
+    const type=/draft/i.test(text)?'Draft':/chat|rumor|unofficial/i.test(text)?'Informal':/correction|supersede/i.test(text)?'Correction':/policy|require|criteria/i.test(text)?'Policy':'Record'
+    const row=document.createElement('div'),id=document.createElement('b'),body=document.createElement('div'),title=document.createElement('small')
+    row.className='record '+(cited?'cited':['Draft','Informal'].includes(type)?'dim':'')
+    id.textContent=d.id;title.textContent=type+(cited?' · cited':'');body.append(title)
+    for(const part of text.split(/(\b\d+(?:\.\d+)?%?|no active backlogs|waiver|CGPA)/gi)){
+      if(cited&&/^(?:\d|no active|waiver|CGPA)/i.test(part)){
+        const mark=document.createElement('mark');mark.textContent=part;body.append(mark)
+      }else body.append(part)
+    }
+    row.append(id,body);$('#records').append(row)
+  }
+}
+async function report(){
+  const [r,h]=await Promise.all(['report','holdout'].map(async k=>(await fetch('/fixtures/'+k+'.json')).json()))
+  $('#summary').textContent='Synthetic 30-record packets. Regression: '+r.full+'/'+r.n+' full scores. Separate checks: '+h.full+'/'+h.n+'. Template variations only. Official hidden cases were unavailable.'
+  for(const [name,row] of Object.entries(r.stats)){
+    const tr=$('tbody').insertRow()
+    for(const v of [name,row.correct+'/'+row.n,row.full+'/'+row.n])tr.insertCell().textContent=v
+  }
+}
+report().catch(()=>$('#summary').textContent='Report unavailable.')
 function clear(title){
+  $('#trace').textContent='';$('#records').replaceChildren();$('#total').textContent='Case records'
   $('#source').textContent=''
   seq++;$('#decision').textContent=title;$('section').replaceChildren();$('pre').textContent='';$('#count').textContent='';$('#copy').disabled=true;$('#copy').textContent='Copy JSON'
 }
@@ -36,6 +83,11 @@ async function run(){
     if(seq!==current)return
     if(!response.ok)throw Error(out.error)
     const engine=response.headers.get('X-Review-Engine')
+    records(data,out)
+    const audit=JSON.parse(response.headers.get('X-Review-Audit')||'null')
+    const reasons={'shorter-proof':'Removed extra citations after replaying the local proof.','missing-support':'Restored missing citations from the local proof.','rule-conflict':'Disagreement resolved using a reproducible local rule.','agreement':'Both engines agree on the decision.','semantic-review':'Engines disagree. Used the model for interpretation.'}
+    $('#trace').textContent=(audit?'Local: '+audit.local+' · Flash: '+audit.model+'\n'+reasons[audit.reason]+'\nModel citations: '+audit.before+' → Final: '+out.evidence.length:
+      'Reviewed '+data.documents.length+' records using local rules.')+'\n'+({eligible:'Requirements satisfied.',ineligible:'A disqualifying condition was found.',insufficient_info:'Evidence is missing, conflicting or unresolved.'})[out.decision]
     const label=engine==='deepseek-flash'?'DeepSeek Flash · Thinking off':engine==='local'?'Local rules':'Local rules · '+engine
     $('#source').textContent=label+' · '+Math.round(performance.now()-start)+' ms'
     $('#decision').textContent=({eligible:'Eligible',ineligible:'Ineligible',insufficient_info:'Insufficient information'})[out.decision]
