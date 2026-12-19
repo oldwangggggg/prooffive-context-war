@@ -24,6 +24,7 @@ export default async function handler(req,res) {
   if(!valid(case_id??caseId)||!valid(question)||!Array.isArray(documents)||!documents.length||documents.length>100||
     documents.some(d=>!valid(d?.id)||!valid(d.text??d.content))) return send(400,{error:'Expected case_id, question and documents with id and text'})
   const ids=new Set(documents.map(d=>d.id))
+  if(question.length>2048||documents.some(d=>d.id.length>128||(d.text??d.content).length>4096))return send(413,{error:'Record too large'})
   if(ids.size!==documents.length) return send(400,{error:'Duplicate document IDs'})
   try {
     const {result,engine,audit}=await review({question,documents:documents.map(d=>({id:d.id,text:d.text??d.content}))},req.headers?.['x-review-mode'])

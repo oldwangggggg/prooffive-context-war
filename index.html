@@ -82,6 +82,11 @@ chapters.forEach(([title,story],i)=>{
   const root=document.querySelector('#chapter').content.firstElementChild.cloneNode(true)
   document.querySelector('main').append(root)
   const $=selector=>root.querySelector(selector), box=$('textarea')
+  const hosted=!['localhost','127.0.0.1'].includes(location.hostname)
+  if(hosted){
+    $('.mode').closest('.row').hidden=true
+    $('.mode').closest('.row').style.display='none'
+  }
   root.id='chapter-'+(i+1)
   $('.number').textContent='Chapter 0'+(i+1)+' / 04'
   $('h2').textContent=title
@@ -157,7 +162,7 @@ function load(){
   d.case_id='chapter-'+(i+1)
   box.value=JSON.stringify(d,null,2)
   $('.mode').value='local'
-  $('.hint').textContent='No records leave this computer.'
+  $('.hint').textContent=hosted?'Public demo · Server rules only. Use fictional data.':'No records leave this computer.'
   run()
 }
 $('.reset').onclick=load

@@ -42,7 +42,10 @@ function minimal(paths) {
 }
 function combine(groups) {
   // Later groups may reuse an ID. Preserve every non-dominated partial proof.
-  return groups.reduce((paths,g)=>minimal(paths.flatMap(p=>g.map(q=>union(p,q)))),[[]])
+  return groups.reduce((paths,g)=>{
+    const next=paths.flatMap(p=>g.map(q=>union(p,q)))
+    return minimal(next.sort(compare).slice(0,512))
+  },[[]])
 }
 function group(items,field) {
   const map=new Map()

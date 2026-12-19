@@ -1,6 +1,6 @@
 # ProofFive
 
-Local English placement-policy reviewer. Node.js 24, no package dependencies. Optional DeepSeek Flash integration.
+ATeam · Klymb Context War. English placement-policy reviewer. Node.js 24, no package dependencies. Optional DeepSeek Flash integration.
 
 ## Run in PowerShell
 
@@ -12,7 +12,7 @@ $env:PORT=4321
 node server.mjs
 ~~~
 
-Open http://127.0.0.1:4321 and choose Original case, Corrected grade or Missing record. Edit the JSON and select Review case. In another terminal run:
+Open http://127.0.0.1:4321 and scroll through the four chapters. Edit a chapter and select Review this chapter. In another terminal run:
 
 ~~~powershell
 node scripts/smoke.mjs http://127.0.0.1:4321
@@ -33,13 +33,13 @@ Other decisions are ineligible and insufficient_info. Invalid input returns 400,
 
 The rule engine extracts CGPA, backlog counts, attendance, graduation year and school marks. It filters obvious drafts and hearsay, resolves explicit correction references by field, groups conflicting values and searches non-dominated unions of citation IDs. A failed mandatory criterion takes priority over unrelated uncertainty. Missing facts cite the rule, conflicting facts cite both sources and the rule.
 
-The schema and uncertainty citations are provisional. Source authority, names and scopes use English patterns. Unmarked factual statements may be trusted incorrectly. Complex exceptions, ambiguous connective scope, multiple time periods, ambiguous corrections, unsupported requirements and novel wording may be misread. Boolean clauses are evaluated within each policy with parentheses and AND before OR. The parser recognizes common English backlog synonyms, batch years and a limited list of branch codes. The offline engine recognizes explicit applicant-specific registrar CGPA grants with a separate backlog requirement. Other exceptions may remain unresolved. Proofs longer than five are truncated. Without relevant sources a fallback ID satisfies the required shape only. Repeated evidence alternatives can increase search cost. Do not expose as a public service without input complexity limits and additional validation.
+The schema and uncertainty citations are provisional. Source authority, names and scopes use English patterns. Unmarked factual statements may be trusted incorrectly. Complex exceptions, ambiguous connective scope, multiple time periods, ambiguous corrections, unsupported requirements and novel wording may be misread. Boolean clauses are evaluated within each policy with parentheses and AND before OR. The parser recognizes common English backlog synonyms, batch years and a limited list of branch codes. The offline engine recognizes explicit applicant-specific registrar CGPA grants with a separate backlog requirement. Other exceptions may remain unresolved. Proofs longer than five are truncated. Without relevant sources a fallback ID satisfies the required shape only. Repeated evidence alternatives can increase search cost. The public worker limits body size to 128,000 characters and bounds proof search to 512 candidates per combination step. Adversarial cases can still exceed runtime limits.
 
 ## Checks and status
 
 169 tests include 12 transfer cases with five seeded shuffles each, 28 base packets with four padded order variants each and a scoring test. The 20 extra synthetic cases initially scored 98 on average (19 correct decisions). After fixing strict comparison wording the same set scored 100. It is now a regression set. The 28-case language challenge improved from 10 correct decisions to 28 after tuning. These synthetic results do not estimate hidden-test accuracy. Local HTTP checks cover malformed requests, the page and 60 simultaneous three-way decisions. No official hidden cases were used.
 
-Local only, no public deployment or remote repository. Prebuilt components are Node built-ins and browser APIs. See [AI usage](PROMPTS.md) and [development plan](PLAN.md).
+The public worker uses the deterministic engine. DeepSeek is optional for local runs. Prebuilt components are Node built-ins and browser APIs. See [AI usage](PROMPTS.md) and [development plan](PLAN.md).
 
 ## Review modes
 
@@ -52,3 +52,9 @@ Optional paid test: node --env-file=.env scripts/live.mjs. First run: four corre
 When Flash returns valid citations we compare the local decision and replay its proposed evidence. For simple policies a reproducible local proof can replace redundant or incomplete model evidence. A direct conflict favors supported local numeric rules, otherwise the semantic review is retained. X-Review-Audit summarizes this heuristic. It cannot certify global minimality or eliminate model errors. UI labels are keyword hints.
 
 Run node scripts/benchmark.mjs --save and node scripts/holdout.mjs --save to refresh the two local reports. The 1,200 regression cases and 400 separately written checks vary 22 synthetic templates, each with 30 records. Some variations differ only by order or distractors. They do not measure live model performance. See [release checklist](SUBMISSION.md).
+
+## Competition release
+
+[Live demo](https://prooffive-ateam.plushpeach3.chatgpt.site) · [Deployed GitHub commit and hosting revision](https://github.com/oldwangggggg/prooffive-context-war/releases/latest) · [AI log](PROMPTS.md)
+
+POST /api/context-war on the demo origin uses the same API handler and rules as local mode. The worker bundles only the public fixtures and page. To rebuild, provide your own Sites project_id in .openai/hosting.json and run node scripts/worker.mjs. For a local demo just run node server.mjs. No external prebuilt eligibility engine or dataset was used.
