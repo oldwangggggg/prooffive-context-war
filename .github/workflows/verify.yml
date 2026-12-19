@@ -1,0 +1,22 @@
+name: Verify public deployment
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test
+      - name: Anonymous demo and API
+        run: |
+          curl -fsS https://prooffive-ateam.plushpeach3.chatgpt.site/ | grep -q ProofFive
+          curl -fsS -H 'Content-Type: application/json' --data-binary @fixtures/demo.json https://prooffive-ateam.plushpeach3.chatgpt.site/api/context-war > /tmp/result.json
+          cat /tmp/result.json
+          node -e "require('node:assert/strict').deepEqual(require('/tmp/result.json'),{decision:'eligible',evidence:['D1','D3','D5']})"
