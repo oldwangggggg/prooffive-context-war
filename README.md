@@ -12,7 +12,11 @@ $env:PORT=4321
 node server.mjs
 ~~~
 
-Open http://127.0.0.1:4321 and scroll through the four chapters. Edit a chapter and select Review this chapter. In another terminal run:
+Open http://127.0.0.1:4321. Select an example next to ProofFive or choose New review to start fresh. Paste fictional English records or import TXT or Markdown files. Edit D3 in the standard example, replace 7.2 with 6.5, save and select Run review. Click a source ID to locate its text. History holds the last 20 manual reviews until reload.
+
+The comparison table explains recognized example records when their values, decision and citations agree. Other inputs display the API decision and citations without inferred comparisons. Row sources document individual facts and can differ from the evidence needed for the final decision.
+
+In another terminal run:
 
 ~~~powershell
 node scripts/smoke.mjs http://127.0.0.1:4321
