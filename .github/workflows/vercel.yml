@@ -1,0 +1,35 @@
+name: Verify Vercel mirror
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  anonymous:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Public page and fixtures
+        run: |
+          for file in index.html fixtures/{demo,report,holdout}.json; do
+            curl -fsSL "https://prooffive-ateam.vercel.app/$file" | diff --strip-trailing-cr "$file" -
+          done
+          curl -fsSL https://prooffive-ateam.vercel.app/ | grep -q ProofFive
+      - name: Anonymous POST decisions
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          const d=JSON.parse(readFileSync('fixtures/demo.json'))
+          for(const [decision,evidence] of [['eligible',['D1','D3','D5']],['insufficient_info',['D1']],['ineligible',['D1','D3']]]){
+            const r=await fetch('https://prooffive-ateam.vercel.app/api/context-war',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
+            const text=await r.text()
+            console.log(r.status,text.slice(0,150))
+            assert.equal(r.status,200)
+            assert.deepEqual(JSON.parse(text),{decision,evidence})
+            if(decision==='eligible')d.documents.pop()
+            else d.documents[2].text='Official transcript: Asha has CGPA 6.5.'
+          }
+          JS
